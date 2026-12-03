@@ -221,7 +221,7 @@ footer.nav #laterBtn{font-size:13px;padding:8px 12px}
     <div class="eyebrow">Cultural Homestay International, Summer Work Travel</div>
     <h1>New Host Business Enrollment</h1>
     <nav class="steps" id="steps" aria-label="Form sections"></nav>
-    <p class="stepnote">Fill these in any order. A section turns green once every question on it is answered. You do not have to answer everything to submit.</p>
+    <p class="stepnote">Fill these in any order. A section turns green once every question on it is answered. A few required items must be completed before you submit.</p>
   </header>
   <main id="main"></main>
 </div>
@@ -304,7 +304,7 @@ const SEASON_TEXT = {
   Spring: "February to mid May (Ecuador)\n\nMarch to end of June (Thailand)\n\nApril to early July (Philippines)",
   Summer: "May to late August (Jamaica, Thailand, Ecuador, Philippines, Dominican Republic)\n\nEarly June to late September (Bulgaria, Bosnia, China, Malaysia)\n\nJune to September 30 (Romania, Turkey, Serbia, Spain, Croatia)"
 };
-const SEASON_GROUPS = { Winter:"( One Group )", Spring:"( Three groups )", Summer:"(Three groups )" };
+const SEASON_GROUPS = { Winter:"(One Group)", Spring:"(Three groups)", Summer:"(Three groups)" };
 const SEASONS = ["Winter","Spring","Summer"];
 
 /* ---------- Field definitions: wording exactly as the live Cognito form ---------- */
@@ -612,7 +612,14 @@ function copyText(text,done,fail,selectEl){
 function renderField(f, obj, ctx, idPrefix){
   // f: field def; obj: object holding values; ctx: object passed to showIf/compute; idPrefix: string for ids
   if(f.type==="group"){ const g=el("div",{class:"subsection"}, el("h4",{},f.label)); const box=el("div",{class:"fields"}); f.fields.forEach(x=>box.append(renderField(x,obj,ctx,idPrefix))); g.append(box); return g; }
-  if(f.type==="note"){ return el("p",{class:"help"},f.text); }
+  if(f.type==="note"){
+    const p=el("p",{class:"help"},f.text);
+    if(!f.showIf) return p;
+    const target=ctx&&ctx.self!=null?ctx.self:obj;
+    const wrap=el("div",{class:"field",hidden:!f.showIf(target)});
+    wrap.append(p); wrap._def=f; wrap._obj=obj; wrap._ctx=ctx;
+    return wrap;
+  }
   if(f.type==="rule"){ return el("p",{class:"help rule"}, f.lead?el("strong",{},f.lead+" "):null, f.text||""); }
   if(f.type==="statement"){ return el("p",{class:"note info"},f.text); }
   if(f.type==="address"){
@@ -624,7 +631,7 @@ function renderField(f, obj, ctx, idPrefix){
     wrap.append(el("div",{class:"addrow",style:"margin-top:10px"},copy), note);
     return wrap;
   }
-  if(f.type==="upload"){ if(!CONFIG.dropboxUrl) return el("span",{hidden:true}); const wrap=el("div",{class:"field"}); if(f.label) wrap.append(el("div",{class:"q"},f.label)); if(f.help) wrap.append(el("p",{class:"help"},f.help)); wrap.append(el("div",{class:"addrow",style:"margin:14px 0 12px"}, el("a",{class:"btn upload",href:CONFIG.dropboxUrl,target:"_blank",rel:"noopener"},"Upload documents")));
+  if(f.type==="upload"){ if(!CONFIG.dropboxUrl) return el("span",{hidden:true}); const target=ctx&&ctx.self!=null?ctx.self:obj; const wrap=el("div",{class:"field"}); if(f.showIf) wrap.hidden=!f.showIf(target); wrap._def=f; wrap._obj=obj; wrap._ctx=ctx; if(f.label) wrap.append(el("div",{class:"q"},f.label)); if(f.help) wrap.append(el("p",{class:"help"},f.help)); wrap.append(el("div",{class:"addrow",style:"margin:14px 0 12px"}, el("a",{class:"btn upload",href:CONFIG.dropboxUrl,target:"_blank",rel:"noopener"},"Upload documents")));
     wrap.append(el("p",{class:"help"},"This opens Dropbox in a separate tab. When you have finished uploading, close that tab to come back here. Your answers are saved.")); return wrap; }
   if(f.type==="ack"){ const id=idPrefix+"_"+f.key; const wrap=el("div",{class:"field",id:"w_"+id}); const box=el("div",{class:"ack"}); box.append(el("p",{class:"t"}, el("strong",{},f.label+". "), f.text)); box.append(el("label",{class:"choice",for:id}, el("input",{type:"checkbox",id,checked:obj[f.key]==="I understand",onchange:e=>{ obj[f.key]=e.target.checked?"I understand":""; save(); }}), "I understand")); wrap.append(box, el("p",{class:"err",hidden:true})); wrap._def=f; wrap._obj=obj; wrap._ctx=ctx; return wrap; }
   if(f.type==="row"){ const r=el("div",{class:"grid2"}); f.fields.forEach(x=>r.append(renderField(x,obj,ctx,idPrefix))); return r; }
@@ -664,13 +671,14 @@ function renderField(f, obj, ctx, idPrefix){
       box.append(d);
     });
     wrap.append(box);
-    const lim=el("p",{class:"note warn",id:"seasonLimit",hidden:true},"A host business may participate in no more than two seasons per year. Uncheck one season before choosing another.");
+    const lim=el("p",{class:"note warn",id:"seasonLimit",hidden:SEASONS.filter(s=>(obj.WhichSeasons||[]).includes(s)).length<=2},"A host business may participate in no more than two seasons per year. Uncheck one season before choosing another.");
     wrap.append(lim);
     var showLimit=(on)=>{ lim.hidden=!on; };
   }
-  else { const attrs={type:f.type==="text"?"text":f.type,id,placeholder:f.placeholder||"",value:obj[f.key]||"",oninput:e=>set(e.target.value)}; if(f.type==="number"){ attrs.min="0"; attrs.step=f.step||"1"; attrs.inputmode="decimal"; } if(f.min) attrs.min=f.min; if(f.max) attrs.max=f.max; const inp=el("input",attrs); wrap.append(f.money?el("span",{class:"money-input"}, el("span",{class:"sign"},"$"), inp):inp); }
+  else { const attrs={type:f.type==="text"?"text":f.type,id,placeholder:f.placeholder||"",value:obj[f.key]||"",oninput:e=>{ set(e.target.value); if(f.type==="email") applyFieldErr(wrap, emailProblem(e.target.value)); }}; if(f.type==="number"){ attrs.min="0"; attrs.step=f.step||"1"; attrs.inputmode="decimal"; } if(f.min) attrs.min=f.min; if(f.max) attrs.max=f.max; const inp=el("input",attrs); wrap.append(f.money?el("span",{class:"money-input"}, el("span",{class:"sign"},"$"), inp):inp); }
   wrap.append(el("p",{class:"err",hidden:true}));
   wrap._def=f; wrap._obj=obj; wrap._ctx=ctx;
+  if(f.type==="email") applyFieldErr(wrap, emailProblem(obj[f.key]));
   return wrap;
 }
 function refreshVisibility(){
@@ -693,6 +701,7 @@ function render(){
   else if(p.custom==="grid") renderGrid(page);
   else if(p.custom==="timing") renderTiming(page);
   else if(p.custom==="review") renderReview(page);
+  if(selectedSeasons().length>2 && p.id!=="seasons" && p.custom!=="review") page.prepend(el("p",{class:"note warn"},"A host business may participate in no more than two seasons per year. Uncheck one season on the Seasons page. Three seasons cannot be submitted."));
   main.append(page);
   refreshVisibility();
   renderSteps();
@@ -841,6 +850,7 @@ function renderGrid(page){
   });
 }
 const lab = l => String(l).replace(/[.:]\s*$/,"");
+const labeled = (q,v) => { const t=lab(q); return (t.endsWith("?")?t:t+":")+" "+v; };
 const usDate = v => { const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v)); if(!m) return null; const mo=+m[2], d=+m[3]; if(mo<1||mo>12||d<1||d>31) return null; return m[2]+"/"+m[3]+"/"+m[1]; };
 function fmtA(a,key,f){ const v=a[key]; if(Array.isArray(v)) return v.join(", "); if(v==null) return "";
   if(f&&f.money){ const n=parseFloat(v); if(!isNaN(n)) return "$"+n.toFixed(2); }
@@ -851,20 +861,39 @@ function costLines(){
   const usd=v=>{ const n=parseFloat(v); return isNaN(n)?"":"$"+n.toFixed(2); };
   const freqWord={Weekly:"per week",Biweekly:"every two weeks",Monthly:"per month"};
   const out=[];
-  const uni=S.positions.filter(p=>p.UniformCost==="Yes").map(p=>[usd(p.UniformAmount),p.UniformCostTerms==="Other"?p.UniformCostOther:p.UniformCostTerms].filter(Boolean).join(", ")).filter(Boolean);
-  out.push("Uniform cost: "+(uni.join("; ")||"none"));
-  out.push("Union dues and initiation fees: "+(S.a.UnionYN==="Yes" ? ([usd(S.a.UnionDues)&&(usd(S.a.UnionDues)+(S.a.UnionFreq?" "+freqWord[S.a.UnionFreq]:"")), usd(S.a.UnionInit)&&(usd(S.a.UnionInit)+" initiation fee")].filter(Boolean).join(", ")||"amounts not entered") : "none"));
-  out.push("Deductions from pay: "+(S.a.Deductions||"none"));
+  const yesUni=S.positions.filter(p=>p.UniformCost==="Yes");
+  const noUni=S.positions.filter(p=>p.UniformCost==="No");
+  if(yesUni.length){
+    const uni=yesUni.map(p=>[usd(p.UniformAmount),p.UniformCostTerms==="Other"?p.UniformCostOther:p.UniformCostTerms].filter(Boolean).join(", ")).filter(Boolean);
+    out.push("Uniform cost: "+(uni.join("; ")||"amounts not entered"));
+  } else if(S.positions.length&&noUni.length===S.positions.length) out.push("Uniform cost: none");
+  else out.push("Uniform cost: not answered");
+  if(S.a.UnionYN==="Yes"){
+    const bits=[usd(S.a.UnionDues)&&(usd(S.a.UnionDues)+(S.a.UnionFreq?" "+freqWord[S.a.UnionFreq]:"")), usd(S.a.UnionInit)&&(usd(S.a.UnionInit)+" initiation fee")].filter(Boolean);
+    out.push("Union dues and initiation fees: "+(bits.join(", ")||"amounts not entered"));
+  } else out.push("Union dues and initiation fees: "+(S.a.UnionYN==="No"?"none":"not answered"));
+  out.push("Deductions from pay: "+(String(S.a.Deductions==null?"":S.a.Deductions).trim()||"not answered"));
   const rents=[], deps=[];
-  S.locations.forEach(l=>{ if(!HOUSING_SHOW(l.Housing)) return; l.housing.forEach(h=>{ if(usd(h.RentAmount)) rents.push(usd(h.RentAmount)+(h.RentFreq?" "+freqWord[h.RentFreq]:"")); if(usd(h.DepositAmount)) deps.push([usd(h.DepositAmount),h.DepositDue&&"due "+h.DepositDue.charAt(0).toLowerCase()+h.DepositDue.slice(1).replace(/\.$/,""),h.DepositTerms].filter(Boolean).join(", ")); }); });
-  out.push("Rent: "+(rents.join("; ")||"none"));
-  out.push("Deposit: "+(deps.join("; ")||"none"));
+  let shown=0, explicitNo=0, unanswered=0;
+  S.locations.forEach(l=>{
+    if(HOUSING_SHOW(l.Housing)){
+      shown++;
+      (l.housing||[]).forEach(h=>{
+        if(usd(h.RentAmount)) rents.push(usd(h.RentAmount)+(h.RentFreq?" "+freqWord[h.RentFreq]:""));
+        if(usd(h.DepositAmount)) deps.push([usd(h.DepositAmount),h.DepositDue&&"due "+h.DepositDue.charAt(0).toLowerCase()+h.DepositDue.slice(1).replace(/\.$/,""),h.DepositTerms].filter(Boolean).join(", "));
+      });
+    } else if(l.Housing==="We recommend options but do not arrange"||l.Housing==="No housing; participants arrange their own") explicitNo++;
+    else unanswered++;
+  });
+  const word=parts=>{ if(parts.length) return parts.join("; "); if(shown||unanswered||!explicitNo) return "not answered"; return "none"; };
+  out.push("Rent: "+word(rents));
+  out.push("Deposit: "+word(deps));
   return out;
 }
 function buildSummary(){
   const lines=[];
   const isAck=k=>!!k&&k.indexOf("Ack")===0;
-  const section=(p)=>{ const rows=collectPageRows(p,S.a).filter(r=>r[1]).filter(r=>!isAck(r[2])); if(!rows.length) return; lines.push("== "+p.title.toUpperCase()+" =="); rows.forEach(([q,v])=>lines.push(lab(q)+": "+v)); lines.push(""); };
+  const section=(p)=>{ const rows=collectPageRows(p,S.a).filter(r=>r[1]).filter(r=>!isAck(r[2])); if(!rows.length) return; lines.push("== "+p.title.toUpperCase()+" =="); rows.forEach(([q,v])=>lines.push(labeled(q,v))); lines.push(""); };
   const ACK_ORDER=["AckTerms","AckProblems","AckChanges","AckStatus","AckTaxes"];
   const rulesSection=()=>{ const cp=byId("compliance");
     const own=cp?collectPageRows(cp,S.a).filter(r=>r[1]).filter(r=>!isAck(r[2])):[];
@@ -872,9 +901,9 @@ function buildSummary(){
     acks.sort((a,b)=>ACK_ORDER.indexOf(a[2])-ACK_ORDER.indexOf(b[2]));
     if(!own.length&&!acks.length) return;
     lines.push("== PROGRAM RULES ==");
-    own.forEach(([q,v])=>lines.push(lab(q)+": "+v));
+    own.forEach(([q,v])=>lines.push(labeled(q,v)));
     if(own.length&&acks.length) lines.push("");
-    acks.forEach(([q,v])=>{ lines.push(lab(q)+": "+v); lines.push(""); });
+    acks.forEach(([q,v])=>{ lines.push(labeled(q,v)); lines.push(""); });
     if(!acks.length) lines.push(""); };
   const byId=id=>PAGES.find(p=>p.id===id);
   section(byId("seasons"));
@@ -887,11 +916,11 @@ function buildSummary(){
   lines.push("== LOCATIONS ==");
   S.locations.forEach((l,i)=>{
     lines.push("-- "+locName(l,i)+" --");
-    const walkL=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(l)) return; return walkL(f.fields); } if(f.showIf&&!f.showIf(l)) return; if(!f.key) return; const v=fmtA(l,f.key,f); if(v) lines.push(lab(f.sumLabel||(f.dynLabel?f.dynLabel(i):f.label))+": "+v); });
+    const walkL=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(l)) return; return walkL(f.fields); } if(f.showIf&&!f.showIf(l)) return; if(!f.key) return; const v=fmtA(l,f.key,f); if(v) lines.push(labeled(f.sumLabel||(f.dynLabel?f.dynLabel(i):f.label),v)); });
     walkL(LOC_FIELDS);
     if(HOUSING_SHOW(l.Housing)) l.housing.forEach((h,j)=>{
       lines.push("  Housing "+(j+1));
-      const walkH=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(h)) return; return walkH(f.fields); } if(f.showIf&&!f.showIf(h)) return; if(!f.key) return; const v=fmtA(h,f.key,f); if(v) lines.push("  "+lab(f.sumLabel||f.label)+": "+v); });
+      const walkH=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(h)) return; return walkH(f.fields); } if(f.showIf&&!f.showIf(h)) return; if(!f.key) return; const v=fmtA(h,f.key,f); if(v) lines.push("  "+labeled(f.sumLabel||f.label,v)); });
       walkH(HOUSING_FIELDS);
     });
     lines.push("");
@@ -899,7 +928,7 @@ function buildSummary(){
   lines.push("== POSITIONS ==");
   S.positions.forEach((p,i)=>{
     lines.push("-- "+posName(p,i)+" --");
-    const walkP=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(p)) return; return walkP(f.fields); } if(f.showIf&&!f.showIf(p)) return; if(!f.key) return; const v=fmtA(p,f.key,f); if(v) lines.push(lab(f.sumLabel||f.label)+": "+v); });
+    const walkP=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(p)) return; return walkP(f.fields); } if(f.showIf&&!f.showIf(p)) return; if(!f.key) return; const v=fmtA(p,f.key,f); if(v) lines.push(labeled(f.sumLabel||f.label,v)); });
     walkP(POS_FIELDS);
     selectedSeasons().forEach(sn=>{ const n=posTotal(i,sn); if(n) lines.push("  "+sn+": "+n+" participant"+(n===1?"":"s")); });
     lines.push("");
@@ -907,15 +936,13 @@ function buildSummary(){
   lines.push("== REQUEST NUMBERS ==");
   selectedSeasons().forEach(sn=>{ lines.push(sn+":"); S.locations.forEach((l,li)=>{ const parts=S.positions.map((p,pi)=>{ const v=cnt(S.grid[sn][li]&&S.grid[sn][li][pi]); return v?posName(p,pi)+" "+v:null; }).filter(Boolean); if(parts.length) lines.push("  "+locName(l,li)+": "+parts.join(", ")); }); });
   lines.push("", "== REQUESTED DATES ==");
-  selectedSeasons().forEach(sn=>{ const tv=S.timing[sn]; const rows=[]; const walk=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group") return walk(f.fields); if(f.type==="note"||f.type==="statement"||!f.key) return; const v=fmtA(tv,f.key,f); if(v) rows.push("  "+lab(f.sumLabel||f.label)+": "+v); }); walk(timingFields(sn)); if(rows.length){ lines.push("", sn+":"); rows.forEach(r=>lines.push(r)); } });
+  selectedSeasons().forEach(sn=>{ const tv=S.timing[sn]; const rows=[]; const walk=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group") return walk(f.fields); if(f.type==="note"||f.type==="statement"||!f.key) return; const v=fmtA(tv,f.key,f); if(v) rows.push("  "+labeled(f.sumLabel||f.label,v)); }); walk(timingFields(sn)); if(rows.length){ lines.push("", sn+":"); rows.forEach(r=>lines.push(r)); } });
   lines.push("", "Total participants requested: "+grandTotal());
   lines.push("", "== CHI CONTACTS ==");
   CHI_PEOPLE.forEach(p=>{ lines.push([p.name,p.title,p.region].filter(Boolean).join(", ")); lines.push("  CHI Summer Work & Travel"); lines.push("  "+p.telDisplay+"   "+p.email); lines.push(""); });
   lines.push("Certificate holder for your insurance:"); CERT_HOLDER.split("\n").forEach(l=>lines.push("  "+l));
   return lines.join("\n");
 }
-const REVIEW_HIDE=["ControlLocations","OwnPayroll","Replacing","Layoffs","PayrollFreq","PayMethod","BankAccount","PayComments","Deductions","Notes","UnionYN","Union","UnionDues","UnionFreq","UnionInit","Groups"];
-const REVIEW_HIDE_PAGES=["business","workerscomp","onboarding"];
 function printHead(){
   const d=new Date(); const pad=x=>String(x).padStart(2,"0");
   const when=pad(d.getMonth()+1)+"/"+pad(d.getDate())+"/"+d.getFullYear();
@@ -960,12 +987,12 @@ function renderReview(page){
   const isAckKey=k=>!!k&&k.indexOf("Ack")===0;
   const ACK_ORDER_R=["AckTerms","AckProblems","AckChanges","AckStatus","AckTaxes"];
   PAGES.forEach((p,i)=>{
-    if(p.custom||REVIEW_HIDE_PAGES.includes(p.id)) return;
-    let rows=collectPageRows(p,S.a).filter(r=>r[1]).filter(r=>!REVIEW_HIDE.some(k=>r[2]===k)).filter(r=>!isAckKey(r[2]));
+    if(p.custom) return;
+    let rows=collectPageRows(p,S.a).filter(r=>r[1]).filter(r=>!isAckKey(r[2]));
     if(p.id==="compliance"){ const acks=[]; PAGES.forEach(q=>{ if(!q.fields) return; collectPageRows(q,S.a).filter(r=>r[1]&&isAckKey(r[2])).forEach(r=>acks.push(r)); });
       acks.sort((a,b)=>ACK_ORDER_R.indexOf(a[2])-ACK_ORDER_R.indexOf(b[2])); rows=rows.concat(acks); }
     if(!rows.length) return;
-    const b=el("div",{class:"block"}, p.id==="compliance"?null:el("button",{type:"button",class:"editlink",onclick:()=>{S.page=i;render();}},"Edit"), el("h4",{},p.title));
+    const b=el("div",{class:"block"}, el("button",{type:"button",class:"editlink",onclick:()=>{S.page=i;render();}},"Edit"), el("h4",{},p.title));
     const dl=el("dl"); rows.forEach(([q,v])=>dl.append(el("dt",{},q),el("dd",{},v)));
     b.append(dl); if(p.id==="compliance") rulesBlock=b; else rv.append(b); });
 
@@ -986,7 +1013,7 @@ function renderReview(page){
     if(bl) rv.append(bl); });
 
   const tb2=el("div",{class:"block"}, el("button",{type:"button",class:"editlink",onclick:()=>{S.page=PAGES.findIndex(p=>p.id==="timing");render();}},"Edit"), el("h4",{},"Requested Dates"));
-  const tdl=el("dl"); selectedSeasons().forEach(sn=>{ const tv=S.timing[sn]; const rows=[]; const walk=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group") return walk(f.fields); if(f.type==="note"||f.type==="statement"||REVIEW_HIDE.includes(f.key)) return; const v=fmtA(tv,f.key,f); if(v) rows.push([f.sumLabel||f.label,v]); }); walk(timingFields(sn)); if(rows.length) tdl.append(el("dt",{},sn),el("dd",{},rows.map(r=>r[0]+" "+r[1]).join("\n"))); }); if(tdl.children.length){ tb2.append(tdl); rv.append(tb2); }
+  const tdl=el("dl"); selectedSeasons().forEach(sn=>{ const tv=S.timing[sn]; const rows=[]; const walk=fs=>fs.forEach(f=>{ if(f.type==="row"||f.type==="group") return walk(f.fields); if(f.type==="note"||f.type==="statement"||!f.key) return; const v=fmtA(tv,f.key,f); if(v) rows.push([f.sumLabel||f.label,v]); }); walk(timingFields(sn)); if(rows.length) tdl.append(el("dt",{},sn),el("dd",{},rows.map(r=>r[0]+" "+r[1]).join("\n"))); }); if(tdl.children.length){ tb2.append(tdl); rv.append(tb2); }
   if(rulesBlock) rv.append(rulesBlock);
   rv.append(el("div",{class:"printonly"},contactCards()));
   if(S.submitted) rv.classList.add("printonly");
@@ -1115,6 +1142,13 @@ const CELL_LIMIT=45000;
 function capCell(t){ t=String(t); if(t.length<=CELL_LIMIT) return t;
   return t.slice(0,CELL_LIMIT-160)+"\n\n[Cut off here. This application was too long for one record. The host business was asked to email the saved file to CHI.]"; }
 function doSubmit(status,btn){
+  const blocked=validateAll();
+  if(blocked.length){
+    status.innerHTML="";
+    status.append(el("div",{class:"note bad"}, el("strong",{},"Before you submit: "), el("ul",{style:"margin:6px 0 0;padding-left:18px"},blocked.map(x=>el("li",{},x)))));
+    if(btn) btn.disabled=true;
+    return;
+  }
   const summary=buildSummary();
   status.innerHTML="";
   if(!CONFIG.googleFormAction){
@@ -1164,11 +1198,41 @@ function unconfirmedMessage(status,btn){
 }
 
 /* ---------- Validation ---------- */
+function emailProblem(v){
+  if(v==null||v==="") return "";
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v))?"":"That does not look like an email address.";
+}
+function applyFieldErr(wrap,msg){
+  if(!wrap) return;
+  wrap.classList.toggle("invalid",!!msg);
+  const e=wrap.querySelector(".err");
+  if(e){ e.hidden=!msg; e.textContent=msg||""; }
+}
+function eachBadEmail(fn){
+  const walk=(fields,obj,place)=>{
+    fields.forEach(f=>{
+      if(f.type==="row"||f.type==="group"){ if(f.showIf&&!f.showIf(obj)) return; walk(f.fields,obj,place); return; }
+      if(f.showIf&&!f.showIf(obj)) return;
+      if(f.type!=="email") return;
+      if(emailProblem(obj[f.key])) fn((f.sumLabel||f.label)+", "+place);
+    });
+  };
+  PAGES.forEach(p=>{ if(p.fields) walk(p.fields,S.a,p.title+" page"); });
+  S.locations.forEach((l,i)=>{
+    const place=locName(l,i);
+    walk(LOC_FIELDS,l,place);
+    if(HOUSING_SHOW(l.Housing)) (l.housing||[]).forEach((h,j)=>{
+      const hn=(h.HName&&String(h.HName).trim())||("Housing "+(j+1));
+      walk(HOUSING_FIELDS,h,hn+" at "+place);
+    });
+  });
+  S.positions.forEach((pos,i)=>walk(POS_FIELDS,pos,posName(pos,i)));
+}
 function markErr(id,msg){ const w=document.getElementById("w_"+id); if(!w) return; w.classList.toggle("invalid",!!msg); const e=w.querySelector(".err"); if(e){ e.hidden=!msg; e.textContent=msg||""; } }
 function validatePage(){
   const p=PAGES[S.page]; let ok=true; let first=null;
   if(!p.custom){
-    const walk=fs=>fs.forEach(f=>{ if(f.type==="group"||f.type==="row") return walk(f.fields); if(!f.key) return; const id=p.id+"_"+f.key; let msg=""; if(f.showIf&&!f.showIf(S.a)) { markErr(id,""); return; } if(f.type==="seasons"){ if(!(S.a.WhichSeasons||[]).length) msg="Check at least one season."; } else if(f.type==="ack" && S.a[f.key]!=="I understand") msg="Please check I understand to continue."; else if(f.required && !String(S.a[f.key]||"").trim()) msg="This one is required."; else if(f.type==="email" && S.a[f.key] && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(S.a[f.key])) msg="That does not look like an email address."; markErr(id,msg); if(msg){ ok=false; first=first||id; } });
+    const walk=fs=>fs.forEach(f=>{ if(f.type==="group"||f.type==="row") return walk(f.fields); if(!f.key) return; const id=p.id+"_"+f.key; let msg=""; if(f.showIf&&!f.showIf(S.a)) { markErr(id,""); return; } if(f.type==="seasons"){ if(!(S.a.WhichSeasons||[]).length) msg="Check at least one season."; } else if(f.type==="ack" && S.a[f.key]!=="I understand") msg="Please check I understand to continue."; else if(f.required && !String(S.a[f.key]||"").trim()) msg="This one is required."; else if(f.type==="email" && emailProblem(S.a[f.key])) msg=emailProblem(S.a[f.key]); markErr(id,msg); if(msg){ ok=false; first=first||id; } });
     walk(p.fields);
   } else if(p.custom==="locations"){ S.locations.forEach((l,i)=>{ const msg=String(l.Name||"").trim()?"":"Give this location a name."; markErr("loc"+i+"_Name",msg); if(msg){ok=false; first=first||"loc"+i+"_Name";} }); }
   else if(p.custom==="positions"){ S.positions.forEach((pos,i)=>{ const msg=String(pos.Title||"").trim()?"":"Give this position a title."; markErr("pos"+i+"_Title",msg); if(msg){ok=false; first=first||"pos"+i+"_Title";} }); }
@@ -1178,12 +1242,14 @@ function validatePage(){
 function validateAll(){
   const probs=[];
   if(!(S.a.WhichSeasons||[]).length) probs.push("Check at least one season on the Seasons page.");
+  else if(selectedSeasons().length>2) probs.push("A host business may participate in no more than two seasons per year. Uncheck one season on the Seasons page.");
   S.locations.forEach((l,i)=>{ if(!String(l.Name||"").trim()) probs.push("Location "+(i+1)+" has no name."); });
   S.positions.forEach((p,i)=>{ if(!String(p.Title||"").trim()) probs.push("Position "+(i+1)+" has no title."); });
   if(!String(S.a.LegalName||"").trim()) probs.push("Legal business name is missing on the Business page.");
   if(!String(S.a.P1Email||"").trim()) probs.push("The email for the primary contact is missing on the Contacts page.");
+  eachBadEmail(where=>probs.push("That does not look like an email address. ("+where+")"));
   if(["AckTerms","AckProblems","AckChanges","AckStatus","AckTaxes"].some(k=>S.a[k]!=="I understand")) probs.push("The I understand boxes are not all checked. They are on Program Rules, Payroll, and Onboarding Requirements.");
-  if(grandTotal()===0) probs.push("No participants requested yet. Enter at least one number on the By location page.");
+  if(grandTotal()===0) probs.push("No participants requested yet. Enter at least one number on the Request Numbers page.");
   return probs;
 }
 
